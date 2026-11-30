@@ -31,11 +31,13 @@ Compatibility
 ~~~~~~~~~~~~~
 
 r713 is compatible with r712: the upgrade from r712 to r713 requires no additional steps.
-The new audit options are off by default, so the audit log looks the same until you enable them.
 
 After the upgrade, Tarantool Enterprise Edition starts checking the SSL certificates
 configured in ``box.cfg.listen`` and ``box.cfg.replication``.
 If a certificate expires within 30 days, you will see a warning in the log right after the upgrade.
+
+New audit options, ``box.cfg.audit_spaces`` and ``box.cfg.audit_extract_key``, are added to Tarantool Enterprise Edition.
+They are off by default, so the audit log looks the same until you enable them.
 
 .. _enterprise-changelog-r713-tarantool:
 
