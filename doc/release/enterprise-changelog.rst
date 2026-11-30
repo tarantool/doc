@@ -192,6 +192,12 @@ etcd-client 0.2.3
 
 This is a new module in the SDK.
 
+..  important::
+
+    The ``etcd-client`` module doesn't add etcd v3 support to Cartridge.
+    Cartridge still works with etcd only through the v2 API (the ``etcd2`` state provider for stateful failover).
+    ``etcd-client`` is a standalone client for working with etcd v3 from your application code.
+
 **Added:**
 
 * The ``etcd-client`` module, a Lua client for etcd 3.2+. It lets a Tarantool application work with etcd directly from its code:
