@@ -19,6 +19,205 @@ For example: ``2.11.1-0-gc42d9735b-r589``.
 -   ``REVISION`` is the SDK revision. Besides Tarantool itself, it includes the ``tt`` utility, a set of open and closed source modules, and examples. Learn more from :ref:`Package contents <enterprise-package-contents>`.
 
 
+r714
+----
+
+SDK build now includes Ansible Tarantool Enterprise (ATE) 1.24.2.
+After unpacking the SDK, you can find the ATE files in ``tarantool-enterprise/ate-1.24.2``.
+Updated ``tt-ee`` to version 2.16.0 and ``metrics`` to version 1.9.0.
+Cartridge 3.0.0 and VShard 1.0.0 have also been added to the build.
+
+.. _enterprise-changelog-r714-compatibility:
+
+Compatibility
+~~~~~~~~~~~~~
+
+The SDK for **Tarantool 2.11** now includes two versions of Cartridge and two versions
+of VShard. Upgrading the SDK to r714 doesn't require you to upgrade these modules.
+
+* You can keep using Cartridge 2.18.1 and VShard 0.1.42.
+* If you switch to Cartridge 3.0.0, use VShard 1.0.0.
+
+The ``migrations``, ``graphqlapi``, ``cartridge-auth-extension``, and ``task`` modules
+still depend on earlier versions of Cartridge or VShard. The SDK retains these versions
+so you can install the modules and their dependencies offline.
+
+The SDK builds for **Tarantool 1.10, 2.8, and 2.10** still include only Cartridge 2.18.1
+and VShard 0.1.42. Cartridge 3.0.0 and VShard 1.0.0 require at least Tarantool 2.11.0.
+
+**Before upgrading to Cartridge 3.0.0**, check the ``on_apply_config`` callbacks in your
+application roles. The instance now stays in ``ConfiguringRoles`` until all callbacks
+return. Use the ``state`` argument to determine the resulting instance state. Waiting
+for the instance to enter that state inside a callback blocks role configuration.
+
+..  note::
+
+    The sections below list the dependencies and modules that have changed.
+    If a dependency or module is not listed below, it was not updated.
+
+.. _enterprise-changelog-r714-ate:
+
+Ansible Tarantool Enterprise (ATE) 1.24.2
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The SDK now includes the ``tarantool.enterprise`` Ansible collection. It provides roles
+and playbooks for preparing servers, installing and upgrading Tarantool products,
+backing up and restoring data, and collecting logs.
+
+**Fixed in ATE 1.24.2:**
+
+* TDB workers installed in systemd user mode (``systemd_scope: user``, the default) now
+  start automatically after a server reboot. Previously, Tarantool instances started,
+  but workers such as the gRPC gateway remained stopped. The ``tdb_worker`` role now
+  sets ``WantedBy`` in the ``tdb-worker@.service`` unit based on the systemd scope. The
+  default is ``default.target`` in user mode and ``multi-user.target`` in system mode.
+
+ATE 1.24.2 is compatible with 1.24.1. To apply the fix to existing workers, rerun the
+``playbooks/tdb_worker/install.yml`` playbook.
+
+For details, see the
+`ATE release notes <https://www.tarantool.io/docs/ate/ru/1_x/releases>`__ (in Russian).
+
+.. _enterprise-changelog-r714-tt-ee:
+
+tt-ee 2.15.2 -> 2.16.0
+~~~~~~~~~~~~~~~~~~~~~~
+
+**Added:**
+
+* The ``tt migrations rules`` command manages migration scenario validation rules in the
+  configuration storage. The ``publish`` subcommand publishes rules from a YAML file,
+  ``get`` displays the published rules, and ``delete`` removes them. The file must
+  contain two nonempty lists of allowed Lua modules (``allowed_modules``) and global
+  variables (``allowed_globals``).
+* The ``tt migrations publish`` command checks each scenario against these lists. It
+  rejects a scenario if it uses a module or global variable missing from the
+  corresponding list.
+
+Use the same application prefix for rules and migration scenarios. If no rules are
+published for that prefix, ``tt migrations publish`` skips the list checks. Other checks
+still apply.
+
+**Fixed:**
+
+* On Linux, ``tt`` runs on amd64 CPUs without AVX2 again. Version 2.15.2 could terminate
+  with ``SIGILL`` at startup
+  (`gh-1475 <https://github.com/tarantool/tt/issues/1475>`__).
+* On macOS with Apple Silicon, ``tt rocks`` now uses ``macosx-aarch64`` when searching
+  for, installing, and packing binary rocks. Previously, it could misidentify the
+  architecture as ``macosx-x86_64`` and reject the installation
+  (`gh-1501 <https://github.com/tarantool/tt/issues/1501>`__).
+
+**Security:**
+
+* Updated Go to 1.26.10 and Go dependencies to address known vulnerabilities
+  (`gh-1394 <https://github.com/tarantool/tt/pull/1394>`__).
+
+.. _enterprise-changelog-r714-cartridge:
+
+cartridge 2.18.1 -> 3.0.0
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**Added:**
+
+* The web UI displays a ``safe mode`` badge on instances and replica sets where CRUD
+  rebalance safe mode is enabled. For example, ``safe mode 1/3`` means that safe mode is
+  enabled on one of the three instances that report their safe mode status.
+* The GraphQL field ``boxinfo.crud.safe_mode`` indicates whether safe mode is enabled.
+  If CRUD storage isn't initialized on the instance, ``boxinfo.crud`` is ``null``. If
+  the installed CRUD version doesn't support safe mode, only ``safe_mode`` is ``null``.
+
+**Changed:**
+
+* Cartridge logs automatic leader appointments, leader changes, and attempts to call
+  ``box.ctl.promote()`` and ``box.ctl.demote()`` at the ``WARN`` level. If no candidate
+  is eligible, the coordinator logs why it rejected each candidate.
+* In ``stateful`` failover mode, Cartridge controls ``read_only`` when configuring
+  VShard storage. If an instance temporarily remains read-only after promotion, VShard
+  retains it as the master.
+* Updated the Cartridge web UI dependencies ``lodash`` from 4.17.21 to 4.18.1,
+  ``@tarantool.io/ui-kit`` from 0.52.1 to 0.52.2, and ``@tarantool.io/frontend-core``
+  from 8.2.2 to 8.2.3.
+
+**Fixed:**
+
+* The addresses returned by ``boxinfo.general.listen`` no longer contain credentials.
+* Cartridge checks the lock index when releasing the coordinator lock in etcd. This
+  prevents an old session from releasing a newer session's lock.
+* Cyclic YAML references could cause a Lua stack overflow when loading the clusterwide
+  configuration. Cartridge now reports an error. Multiple references to the same object
+  are still valid if they form no cycles.
+* When you upload a configuration over HTTP, YAML encoding errors now result in a
+  ``400`` response. GraphQL configuration validation detects malformed and ambiguous
+  sections.
+* On Tarantool 2.11, Cartridge explicitly sets ``bootstrap_strategy = 'legacy'``.
+  Starting with Tarantool 2.11.10, this prevents a deprecation warning for
+  ``replication_connect_quorum``.
+* Users could be logged out immediately after signing in if the clock on the instance
+  validating the cookie lagged behind the clock on the issuing instance. Cartridge now
+  tolerates a lag of up to 5 seconds.
+
+.. _enterprise-changelog-r714-vshard:
+
+vshard 0.1.42 -> 1.0.0
+~~~~~~~~~~~~~~~~~~~~~~
+
+VShard 1.0.0 is compatible with earlier versions of VShard.
+
+**Changed:**
+
+* Bucket garbage collection is faster, especially for large buckets in Vinyl. If the
+  index supports pagination, the garbage collector resumes the scan from the saved
+  position after deleting each batch of tuples
+  (`gh-661 <https://github.com/tarantool/vshard/issues/661>`__).
+
+**Fixed:**
+
+* A failed storage initialization could leave the ``_bucket`` space without indexes and
+  prevent a successful retry. VShard now creates the schema in a single transaction
+  (`gh-671 <https://github.com/tarantool/vshard/issues/671>`__).
+* Tarantool could terminate if the instance became read-only during a schema upgrade.
+  Each upgrade step now runs in a separate transaction
+  (`gh-672 <https://github.com/tarantool/vshard/issues/672>`__).
+* If all instances were read-only when storage was configured, an automatically promoted
+  master could lack the VShard schema. VShard now prepares the schema before enabling
+  the master role (`gh-669 <https://github.com/tarantool/vshard/issues/669>`__).
+* If ``box.info.ro`` changed while an ``on_master_enable`` or ``on_master_disable``
+  callback yielded, the master role could fall out of sync with the instance's read-only
+  state. VShard now detects the change as soon as the callback returns.
+* Errors in ``on_master_enable`` or ``on_master_disable`` no longer prevent background
+  services from starting or stopping during a role change.
+
+.. _enterprise-changelog-r714-metrics:
+
+metrics 1.8.3 -> 1.9.0
+~~~~~~~~~~~~~~~~~~~~~~
+
+This release covers versions 1.8.4 and 1.9.0.
+
+**Added:**
+
+* Version 1.8.4 adds support for building ``metrics`` packages for AlmaLinux 9
+  (`gh-558 <https://github.com/tarantool/metrics/pull/558>`__).
+* Version 1.9.0 adds a built-in ``failover`` metrics group for the Tarantool Enterprise
+  Edition failover coordinator
+  (`gh-562 <https://github.com/tarantool/metrics/pull/562>`__). You can select the
+  entire group or use individual selectors. The exported metric names remain unchanged:
+
+  * ``failover.coordinator_active`` indicates whether the coordinator is active
+    (``tarantool_coordinator_active``).
+  * ``failover.instance_status`` indicates whether a monitored instance has the
+    ``alive`` status (``tarantool_instance_status``).
+  * ``failover.tnt_info_uptime`` reports the coordinator's uptime in seconds
+    (``tnt_info_uptime``).
+
+**Fixed:**
+
+* Version 1.8.4 fixes the tests for memtx metrics and Prometheus export. The results no
+  longer depend on the order of metrics and labels
+  (`gh-557 <https://github.com/tarantool/metrics/pull/557>`__).
+
+
 r713
 ----
 
